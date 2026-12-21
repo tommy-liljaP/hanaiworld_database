@@ -55,6 +55,13 @@ const fmtScore = n => {
   if(n>=1e4) return (n/1e4).toFixed(n%1e4===0?0:1)+'万';
   return String(n);
 };
+// 統計カード用: 1万未満は従来どおり(小数は1桁)、1万以上は万/億/兆表記
+const fmtStat = (n, forceFixed1=false) => {
+  if(n===null || n===undefined || isNaN(n)) return '-';
+  if(Math.abs(n) >= 1e4) return fmtScore(n);
+  if(forceFixed1) return n.toFixed(1);
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+};
 
 const PALETTE = {strawberry:'#FF6F91', mint:'#5FC7A3', lavender:'#9B87F5', gold:'#F2A73B', cocoa:'#4A2E23', cocoaSoft:'#8A6B5C'};
 
@@ -144,7 +151,7 @@ try{
     medianCard = {
       cls:'med', kicker:'中央値 MEDIAN', val:fmtScore(s.median_val)+'点',
       name: lo && hi ? `${lo.name.replace(/\n/g,' ')}<br> ${hi.name.replace(/\n/g,' ')}` : '',
-      desc: lo && hi ? `${lo.score_text || ''}<br>${hi.score_text || ''}<br>の平均` : ''
+      desc: lo && hi ? `${lo.name.replace(/\n/g,' ')}（${fmtScore(lo.score_num)}点）と ${hi.name.replace(/\n/g,' ')}（${fmtScore(hi.score_num)}点）の平均です` : ''
     };
   }
   const cards = [
@@ -343,22 +350,30 @@ try{
   const q = DATA.quiz_stats;
   const items = [
     {n:q.count, l:'採点数'},
-    {n:q.mean.toFixed(1), l:'平均点'},
-    {n:q.median, l:'中央値'},
-    {n:q.std.toFixed(1), l:'標準偏差'},
-    {n:q.max, l:'最高点'},
-    {n:q.min, l:'最低点'},
+    {n:fmtStat(q.mean,true), l:'平均点'},
+    {n:fmtStat(q.median), l:'中央値'},
+    {n:fmtStat(q.std,true), l:'標準偏差'},
+    {n:fmtStat(q.max), l:'最高点'},
+    {n:fmtStat(q.min), l:'最低点'},
   ];
   document.getElementById('quizStats').innerHTML = items.map(i=>`
     <div class="qs-item"><div class="n">${i.n}</div><div class="l">${i.l}</div></div>
   `).join('');
 
   const scores = DATA.quiz_entries.map(e=>e.score);
-  const BUCKET_SIZE = 25;
+  const BUCKET_SIZE = 25;      // 通常範囲は25点刻み
+  const NORMAL_MAX = 1000;     // これ以上は桁(10倍)ごとの階級にまとめる
   const maxScore = Math.max(...scores);
-  const bucketCount = Math.ceil((maxScore + 1) / BUCKET_SIZE);
-  const buckets = Array.from({length: bucketCount}, (_,i)=>[i*BUCKET_SIZE, (i+1)*BUCKET_SIZE]);
-  const bucketLabels = buckets.map(([lo,hi])=>`${lo}〜${hi}`);
+  const normal = scores.filter(s=>s<NORMAL_MAX);
+  const maxNormal = normal.length ? Math.max(...normal) : 0;
+  const linearCount = Math.ceil((maxNormal + 1) / BUCKET_SIZE);
+  const edges = Array.from({length: linearCount + 1}, (_,i)=>i*BUCKET_SIZE);
+  if(maxScore >= NORMAL_MAX){
+    // 1000, 1万, 10万, ... と10倍ずつ。1億点でも階級数は十数個で済む
+    for(let e=NORMAL_MAX; ; e*=10){ edges.push(e); if(e > maxScore) break; }
+  }
+  const buckets = edges.slice(0,-1).map((lo,i)=>[lo, edges[i+1]]);
+  const bucketLabels = buckets.map(([lo,hi])=>`${fmtScore(lo)}〜${fmtScore(hi)}`);
   const counts = buckets.map(([lo,hi])=>scores.filter(s=>s>=lo && s<hi).length);
   const isNarrow = window.matchMedia('(max-width: 700px)').matches;
   const xTicks = isNarrow
