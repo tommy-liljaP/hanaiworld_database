@@ -366,12 +366,12 @@ try{
   const maxScore = Math.max(...scores);
   const normal = scores.filter(s=>s<NORMAL_MAX);
   const maxNormal = normal.length ? Math.max(...normal) : 0;
-  const linearCount = Math.ceil((maxNormal + 1) / BUCKET_SIZE);
-  const edges = Array.from({length: linearCount + 1}, (_,i)=>i*BUCKET_SIZE);
-  if(maxScore >= NORMAL_MAX){
-    // 1000, 1万, 10万, ... と10倍ずつ。1億点でも階級数は十数個で済む
-    for(let e=NORMAL_MAX; ; e*=10){ edges.push(e); if(e > maxScore) break; }
-  }
+  // 25点刻みは「最大の通常点」を含む手前の区切りまで。そこから1000までは1階級にまとめる(例: 300〜1000)
+  const lastLinear = Math.floor(maxNormal / BUCKET_SIZE) * BUCKET_SIZE;
+  const edges = Array.from({length: lastLinear / BUCKET_SIZE + 1}, (_,i)=>i*BUCKET_SIZE);
+  edges.push(NORMAL_MAX);
+  // 1000以上は10倍ずつ(1万, 10万, ... 1億, 10億)。1億点でも階級数は十数個で済む
+  for(let e=NORMAL_MAX; e<=maxScore; ){ e*=10; edges.push(e); }
   const buckets = edges.slice(0,-1).map((lo,i)=>[lo, edges[i+1]]);
   const bucketLabels = buckets.map(([lo,hi])=>`${fmtScore(lo)}〜${fmtScore(hi)}`);
   const counts = buckets.map(([lo,hi])=>scores.filter(s=>s>=lo && s<hi).length);
